@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Accès sécurisé</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+:root{
+  --g:#00ff7f; --g2:#00c763; --gdim:rgba(0,255,127,.55); --line:rgba(0,255,127,.22);
+  --bg:#020604; --panel:rgba(3,14,8,.88); --panel2:rgba(0,30,15,.6);
+  --red:#ff3b5c; --amber:#ffc23d; --cyan:#3de8ff; --txt:#c9ffe0; --mut:#5f9c7c;
+  --mono:'JetBrains Mono','Share Tech Mono',ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--txt);font-family:var(--mono)}
+body{overflow-x:hidden}
+#rain{position:fixed;inset:0;width:100%;height:100%;z-index:0;opacity:.9;transition:opacity .8s}
+body.dash #rain{opacity:.16}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:1;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:1;
+  background:radial-gradient(ellipse at center,transparent 40%,rgba(0,0,0,.85) 100%)}
+#app{position:relative;z-index:2;min-height:100vh}
+button,input,select{font-family:var(--mono)}
+.hidden{display:none!important}
+
+/* ---------- LOGIN ---------- */
+.center{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+.term{width:min(430px,100%);background:var(--panel);border:1px solid var(--line);
+  box-shadow:0 0 0 1px rgba(0,255,127,.05),0 0 60px rgba(0,255,127,.12),inset 0 0 40px rgba(0,255,127,.04);
+  padding:30px 28px 26px;position:relative;backdrop-filter:blur(3px)}
+.term::before,.term::after{content:"";position:absolute;width:18px;height:18px;border:2px solid var(--g)}
+.term::before{top:-2px;left:-2px;border-right:0;border-bottom:0}
+.term::after{bottom:-2px;right:-2px;border-left:0;border-top:0}
+.emblem{width:74px;height:74px;margin:0 auto 14px;display:block}
+.glitch{position:relative;text-align:center;font-weight:800;letter-spacing:.18em;font-size:22px;color:var(--g);
+  text-shadow:0 0 12px rgba(0,255,127,.6);margin:0 0 6px}
+.glitch::before,.glitch::after{content:attr(data-text);position:absolute;left:0;right:0;top:0;opacity:.7}
+.glitch::before{color:var(--cyan);animation:gl1 2.8s infinite steps(1)}
+.glitch::after{color:var(--red);animation:gl2 3.3s infinite steps(1)}
+@keyframes gl1{0%,92%,100%{transform:none;clip-path:inset(0 0 100% 0)}93%{transform:translate(-3px,1px);clip-path:inset(20% 0 50% 0)}96%{transform:translate(2px,-1px);clip-path:inset(60% 0 10% 0)}}
+@keyframes gl2{0%,88%,100%{transform:none;clip-path:inset(0 0 100% 0)}89%{transform:translate(3px,0);clip-path:inset(40% 0 30% 0)}94%{transform:translate(-2px,1px);clip-path:inset(5% 0 75% 0)}}
+.sub{text-align:center;color:var(--mut);font-size:12px;margin-bottom:22px;min-height:1.2em}
+.cursor{display:inline-block;width:8px;height:14px;background:var(--g);vertical-align:-2px;animation:blink 1s infinite steps(1)}
+@keyframes blink{50%{opacity:0}}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:11px;letter-spacing:.2em;color:var(--gdim);margin-bottom:6px;text-transform:uppercase}
+.inp{width:100%;background:rgba(0,0,0,.55);border:1px solid var(--line);color:var(--g);padding:11px 12px;font-size:14px;outline:none;transition:.2s}
+.inp:focus{border-color:var(--g);box-shadow:0 0 0 3px rgba(0,255,127,.12),0 0 18px rgba(0,255,127,.15)}
+.inp::placeholder{color:#2c5a43}
+select.inp{appearance:none;cursor:pointer}
+.btn{background:transparent;color:var(--g);border:1px solid var(--g);padding:11px 16px;font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;cursor:pointer;transition:.15s;font-weight:600}
+.btn:hover:not(:disabled){background:var(--g);color:#000;box-shadow:0 0 22px rgba(0,255,127,.45)}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.btn.full{width:100%}
+.btn.red{color:var(--red);border-color:var(--red)} .btn.red:hover:not(:disabled){background:var(--red);color:#000;box-shadow:0 0 22px rgba(255,59,92,.45)}
+.btn.amb{color:var(--amber);border-color:var(--amber)} .btn.amb:hover:not(:disabled){background:var(--amber);color:#000;box-shadow:0 0 22px rgba(255,194,61,.4)}
+.btn.sm{padding:7px 11px;font-size:11px}
+.btn.ghost{border-color:var(--line);color:var(--mut)} .btn.ghost:hover:not(:disabled){background:rgba(0,255,127,.1);color:var(--g);box-shadow:none}
+.err{color:var(--red);font-size:12px;min-height:16px;margin:4px 0 10px;letter-spacing:.06em}
+.note{font-size:11px;color:var(--mut);margin-top:16px;line-height:1.6;border-top:1px dashed var(--line);padding-top:12px}
+.shake{animation:shake .4s}
+@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.granted{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.85);
+  font-size:30px;letter-spacing:.3em;color:var(--g);text-shadow:0 0 20px var(--g);animation:fade .9s forwards}
+@keyframes fade{0%{opacity:0}20%{opacity:1}80%{opacity:1}100%{opacity:0}}
+
+/* ---------- DASHBOARD ---------- */
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;padding:14px 24px;
+  background:rgba(2,8,5,.9);border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
+.brand{font-weight:800;letter-spacing:.2em;color:var(--g);font-size:14px;display:flex;align-items:center;gap:10px}
+.brand svg{width:26px;height:26px}
+.who{margin-left:auto;font-size:12px;color:var(--mut);display:flex;gap:14px;align-items:center}
+.who b{color:var(--g)}
+.role{font-size:10px;padding:3px 7px;border:1px solid currentColor;letter-spacing:.15em}
+.role.admin{color:var(--amber)} .role.client{color:var(--cyan)}
+.tabs{display:flex;gap:4px;padding:0 24px;border-bottom:1px solid var(--line);background:rgba(2,8,5,.75);overflow-x:auto}
+.tab{background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);padding:14px 16px;cursor:pointer;
+  letter-spacing:.14em;font-size:12px;text-transform:uppercase;white-space:nowrap}
+.tab:hover{color:var(--txt)}
+.tab.on{color:var(--g);border-bottom-color:var(--g);text-shadow:0 0 10px rgba(0,255,127,.5)}
+.cnt{display:inline-block;min-width:20px;padding:1px 6px;margin-left:6px;background:var(--g);color:#000;font-size:10px;font-weight:800;text-align:center}
+.cnt.zero{background:transparent;color:var(--mut);border:1px solid var(--line)}
+.cnt.alert{background:var(--red);color:#fff}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 24px 60px}
+.h1{font-size:34px;font-weight:800;letter-spacing:.25em;color:var(--g);margin:0 0 4px;text-shadow:0 0 18px rgba(0,255,127,.45)}
+.lead{color:var(--mut);font-size:12px;margin:0 0 24px;letter-spacing:.06em}
+.panel{background:var(--panel);border:1px solid var(--line);padding:18px}
+.ptitle{font-size:11px;letter-spacing:.22em;color:var(--gdim);text-transform:uppercase;margin:0 0 14px;display:flex;justify-content:space-between;align-items:center}
+
+/* quota */
+.quota{margin-bottom:22px}
+.qbar{height:14px;border:1px solid var(--line);background:rgba(0,0,0,.5);position:relative;overflow:hidden;display:flex}
+.qbar .used{background:repeating-linear-gradient(45deg,#0a6e3c 0 6px,#085a31 6px 12px)}
+.qbar .cart{background:var(--g);box-shadow:0 0 14px var(--g)}
+.qbar.over .cart{background:var(--red);box-shadow:0 0 14px var(--red)}
+.qbar .ticks{position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/15 - 1px),rgba(0,0,0,.6) calc(100%/15 - 1px) calc(100%/15))}
+.qtext{display:flex;justify-content:space-between;font-size:12px;margin-top:8px;color:var(--mut);flex-wrap:wrap;gap:6px}
+.qtext b{color:var(--g)} .qtext .bad{color:var(--red)}
+
+.shop{display:grid;grid-template-columns:1fr 340px;gap:22px;align-items:start}
+@media(max-width:900px){.shop{grid-template-columns:1fr}}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+@media(max-width:560px){.grid{grid-template-columns:1fr}}
+.prod{background:var(--panel);border:1px solid var(--line);padding:18px;position:relative;cursor:pointer;transition:.18s;overflow:hidden}
+.prod:hover{border-color:var(--g);box-shadow:0 0 24px rgba(0,255,127,.15);transform:translateY(-2px)}
+.prod::after{content:"";position:absolute;left:0;right:0;top:-100%;height:40%;background:linear-gradient(180deg,transparent,rgba(0,255,127,.08),transparent);transition:none}
+.prod:hover::after{animation:scan 1.1s linear}
+@keyframes scan{to{top:120%}}
+.prod.in{border-color:var(--g);box-shadow:inset 0 0 0 1px var(--g)}
+.pcode{font-size:10px;letter-spacing:.25em;color:var(--mut)}
+.pname{font-size:20px;font-weight:800;color:var(--txt);margin:6px 0 4px;letter-spacing:.06em}
+.pdesc{font-size:12px;color:var(--gdim);margin-bottom:14px}
+.pips{display:flex;gap:4px;margin-bottom:16px}
+.pip{width:14px;height:14px;border:1px solid var(--g);background:rgba(0,255,127,.75);box-shadow:0 0 8px rgba(0,255,127,.5)}
+.pfoot{display:flex;justify-content:space-between;align-items:center}
+.price{font-size:16px;color:var(--g);font-weight:600}
+.qty{display:flex;align-items:center;border:1px solid var(--g)}
+.qty button{background:none;border:0;color:var(--g);width:30px;height:30px;cursor:pointer;font-size:16px}
+.qty button:hover{background:var(--g);color:#000}
+.qty span{min-width:30px;text-align:center;font-weight:800;color:var(--g)}
+.badge-in{position:absolute;top:12px;right:12px;font-size:10px;background:var(--g);color:#000;padding:2px 7px;font-weight:800;letter-spacing:.1em}
+
+.cartline{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px dashed var(--line);font-size:13px;gap:8px}
+.cartline .n{flex:1}
+.cartline .m{color:var(--mut);font-size:11px}
+.x{background:none;border:0;color:var(--mut);cursor:pointer;font-size:14px}
+.x:hover{color:var(--red)}
+.tot{display:flex;justify-content:space-between;margin-top:12px;font-size:13px}
+.tot.big{font-size:18px;color:var(--g);font-weight:800}
+.warn{border:1px solid var(--red);color:var(--red);background:rgba(255,59,92,.08);padding:10px 12px;font-size:12px;margin:14px 0;line-height:1.5}
+.empty{color:var(--mut);font-size:12px;padding:18px 0;text-align:center}
+
+/* coupons */
+.coupons{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:18px}
+.coupon{background:var(--panel);border:1px solid var(--line);position:relative;display:flex;flex-direction:column}
+.coupon .head{padding:14px 16px;border-bottom:2px dashed var(--line);position:relative;display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.coupon .head::before,.coupon .head::after{content:"";position:absolute;bottom:-9px;width:16px;height:16px;border-radius:50%;background:var(--bg);border:1px solid var(--line)}
+.coupon .head::before{left:-9px} .coupon .head::after{right:-9px}
+.ccode{font-size:18px;font-weight:800;color:var(--g);letter-spacing:.12em}
+.cname{font-size:13px;color:var(--txt);margin-top:4px}
+.cname b{color:var(--cyan)}
+.cdate{font-size:10px;color:var(--mut);margin-top:3px}
+.status{font-size:10px;letter-spacing:.15em;padding:3px 7px;border:1px solid currentColor;white-space:nowrap}
+.st-attente{color:var(--amber)} .st-preparation{color:var(--cyan)} .st-envoye{color:var(--g)} .st-refuse{color:var(--red)}
+.coupon .body{padding:14px 16px;flex:1}
+.citem{display:flex;justify-content:space-between;font-size:12px;padding:3px 0}
+.citem span:last-child{color:var(--mut)}
+.csum{display:flex;justify-content:space-between;font-size:13px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.csum b{color:var(--g)}
+.meta{font-size:11px;color:var(--mut);margin-top:10px;line-height:1.7}
+.meta b{color:var(--txt)}
+.coupon .acts{display:flex;gap:8px;padding:0 16px 16px}
+.coupon .acts .btn{flex:1}
+
+/* accounts */
+.acc-grid{display:grid;grid-template-columns:340px 1fr;gap:22px;align-items:start}
+@media(max-width:900px){.acc-grid{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:left;color:var(--gdim);font-weight:400;letter-spacing:.15em;font-size:10px;text-transform:uppercase;padding:8px;border-bottom:1px solid var(--line)}
+td{padding:10px 8px;border-bottom:1px dashed rgba(0,255,127,.12);vertical-align:middle}
+td .btn{margin-left:4px}
+.row2{display:flex;gap:8px}
+.row2 .inp{flex:1}
+
+/* messages */
+.msg{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--g);padding:14px 16px;margin-bottom:12px}
+.msg.unread{box-shadow:0 0 18px rgba(0,255,127,.15)}
+.msg.refuse{border-left-color:var(--red)}
+.msg .mt{font-size:10px;color:var(--mut);letter-spacing:.1em;margin-bottom:6px;display:flex;justify-content:space-between}
+.msg .mb{font-size:14px;line-height:1.5}
+.new{font-size:9px;background:var(--g);color:#000;padding:1px 6px;font-weight:800;letter-spacing:.15em}
+
+/* modal / toast */
+.modal-bg{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(3px)}
+.modal{width:min(440px,100%);background:#030d07;border:1px solid var(--g);box-shadow:0 0 50px rgba(0,255,127,.25);padding:24px}
+.modal h3{margin:0 0 12px;color:var(--g);letter-spacing:.15em;font-size:15px}
+.modal p{font-size:13px;line-height:1.6;color:var(--txt)}
+.modal .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+.bigcoupon{border:2px dashed var(--g);padding:18px;text-align:center;margin:14px 0}
+.bigcoupon .c{font-size:28px;font-weight:800;color:var(--g);letter-spacing:.15em;text-shadow:0 0 14px rgba(0,255,127,.6)}
+.bigcoupon .n{margin-top:6px;color:var(--cyan)}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:8px;align-items:center}
+.t{background:#030d07;border:1px solid var(--g);color:var(--g);padding:10px 16px;font-size:12px;letter-spacing:.06em;box-shadow:0 0 20px rgba(0,255,127,.3);animation:tin .25s}
+.t.bad{border-color:var(--red);color:var(--red)}
+@keyframes tin{from{opacity:0;transform:translateY(10px)}}
+.banner{background:rgba(255,194,61,.08);border:1px solid var(--amber);color:var(--amber);font-size:11px;padding:8px 12px;margin-bottom:18px;line-height:1.5}
+.load{font-size:13px;color:var(--g);line-height:1.9}
+</style>
+</head>
+<body>
+<canvas id="rain"></canvas>
+<div id="app"></div>
+<div id="toast"></div>
+<script>
+"use strict";
+/* ================= CONFIG ================= */
+const FIREBASE_CONFIG = { apiKey: "AIzaSyBiwwmFhr0B06lbSiOu92fB2qJw8umrUuQ",
+  authDomain: "vance-6fd9e.firebaseapp.com",
+  projectId: "vance-6fd9e",
+  storageBucket: "vance-6fd9e.firebasestorage.app",
+  messagingSenderId: "1002578087614",
+  appId: "1:1002578087614:web:3c54945e299ad2606d58ef" };
+const PRODUCTS = [
+  { key:"beretta", code:"ART-01", name:"Beretta",        alloy:1, price:7500 },
+  { key:"glock17", code:"ART-02", name:"Glock 17",       alloy:2, price:7500 },
+  { key:"lourd",   code:"ART-03", name:"Pistolet lourd", alloy:5, price:7500 },
+  { key:"cal50",   code:"ART-04", name:"Calibre .50",    alloy:7, price:7500 },
+];
+const MAX_ALLOY = 15;
+const STATUS = { attente:"EN ATTENTE", preparation:"EN PRÉPARATION", envoye:"ENVOYÉ", refuse:"REFUSÉ" };
+
+/* ================= STATE ================= */
+const S = {
+  ready:false, loadErr:"", mode:"local", isOwner:false,
+  accounts:{}, orders:[], messages:[],
+  session:null, cart:{}, ctab:"commande", atab:"attente",
+};
+let store = null;
+const app = document.getElementById("app");
+
+/* ================= UTILS ================= */
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = n => n.toLocaleString("fr-FR").replace(/ | /g," ") + " $";
+const uid = name => String(name||"").trim().toLowerCase().replace(/[^a-z0-9_.-]/g,"_").replace(/^\.+/,"_").slice(0,40);
+const fmt = t => t ? new Date(t).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : "";
+function weekKey(d = new Date()){
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day);
+  const y = t.getUTCFullYear(); const w = Math.ceil(((t - Date.UTC(y,0,1)) / 864e5 + 1) / 7);
+  return y + "-W" + String(w).padStart(2,"0");
+}
+function nextMonday(){
+  const d = new Date(); const day = d.getDay() || 7; d.setDate(d.getDate() + (8 - day)); d.setHours(0,0,0,0);
+  return d.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
+}
+function genCoupon(){
+  const c = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = "";
+  const r = new Uint32Array(6); try{ crypto.getRandomValues(r) }catch(e){ for(let i=0;i<6;i++) r[i]=Math.random()*1e9 }
+  for (let i=0;i<6;i++) s += c[r[i] % c.length];
+  return "CPN-" + s;
+}
+function genPass(){
+  const c = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s="";
+  const r = new Uint32Array(10); try{ crypto.getRandomValues(r) }catch(e){ for(let i=0;i<10;i++) r[i]=Math.random()*1e9 }
+  for (let i=0;i<10;i++) s += c[r[i] % c.length];
+  return s;
+}
+async function hashPw(pw, id){
+  const txt = "vda-rp::" + id + "::" + pw;
+  try{
+    const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt));
+    return "s1:" + [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+  }catch(e){
+    let h1=0x811c9dc5, h2=5381;
+    for (const ch of txt){ const c=ch.charCodeAt(0); h1=Math.imul(h1^c,16777619)>>>0; h2=(Math.imul(h2,33)+c)>>>0; }
+    return "f1:" + h1.toString(16) + h2.toString(16);
+  }
+}
+function toast(msg, bad){
+  const t = document.createElement("div"); t.className = "t" + (bad?" bad":""); t.textContent = msg;
+  document.getElementById("toast").appendChild(t); setTimeout(()=>t.remove(), 3200);
+}
+function ss(k, v){ try{ if(v===undefined) return sessionStorage.getItem(k); if(v===null) sessionStorage.removeItem(k); else sessionStorage.setItem(k,v);}catch(e){ return null } }
+
+/* ================= STORES ================= */
+function localStore(){
+  const KEY = "vda_rp_store_v1"; let mem = {accounts:{},orders:{},messages:{}};
+  try{ const r = localStorage.getItem(KEY); if (r) mem = Object.assign(mem, JSON.parse(r)); }catch(e){}
+  const subs = {};
+  const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(mem)) }catch(e){} };
+  const emit = c => (subs[c]||[]).forEach(cb => cb(Object.entries(mem[c]||{}).map(([id,d]) => ({...d, id}))));
+  window.addEventListener("storage", e => { if (e.key === KEY){ try{ mem = JSON.parse(e.newValue) || mem }catch(_){} Object.keys(subs).forEach(emit); } });
+  return {
+    sub(c, cb){ (subs[c] = subs[c] || []).push(cb); setTimeout(()=>emit(c)); },
+    async set(c,id,d){ mem[c] = mem[c]||{}; mem[c][id] = d; save(); emit(c); },
+    async update(c,id,d){ mem[c][id] = {...mem[c][id], ...d}; save(); emit(c); },
+    async del(c,id){ if(mem[c]) delete mem[c][id]; save(); emit(c); },
+  };
+}
+function fbStore(){
+  firebase.initializeApp(FIREBASE_CONFIG);
+  const fs = firebase.firestore();
+  return {
+    sub(c, cb, onErr){ return fs.collection(c).onSnapshot(s => cb(s.docs.map(d => ({...d.data(), id:d.id}))), e => onErr && onErr(e)); },
+    set:   (c,id,d) => fs.collection(c).doc(id).set(d),
+    update:(c,id,d) => fs.collection(c).doc(id).update(d),
+    del:   (c,id)   => fs.collection(c).doc(id).delete(),
+  };
+}
+function dbStore(db){
+  return {
+    sub(c, cb, onErr){ return db.collection(c).onSnapshot(s => cb(s.docs.map(d => ({...d.data(), id:d.id}))), e => onErr && onErr(e)); },
+    set:   (c,id,d) => db.doc(c+"/"+id).set(d),
+    update:(c,id,d) => db.doc(c+"/"+id).update(d),
+    del:   (c,id)   => db.doc(c+"/"+id).delete(),
+  };
+}
+async function write(fn, okMsg){
+  try{ await fn(); if (okMsg) toast(okMsg); return true; }
+  catch(e){
+    const code = e && e.code;
+    if (code === "invalid_argument") toast("Action refusée : ton accès ne permet pas d'écrire sur ce site.", true);
+    else if (code === "quota_exceeded") toast("Base de données pleine : supprime d'anciennes commandes.", true);
+    else if (code === "permission-denied") toast("Base de données verrouillée : vérifie les règles Firestore.", true);
+    else toast("Erreur réseau, réessaie.", true);
+    console.error(e); return false;
+  }
+}
+
+/* ================= DERIVED ================= */
+const me = () => S.session ? S.accounts[S.session] || null : null;
+const hasAdmin = () => Object.values(S.accounts).some(a => a.role === "admin");
+function usedThisWeek(clientId){
+  const wk = weekKey();
+  return S.orders.filter(o => o.client === clientId && o.week === wk && o.status !== "refuse").reduce((s,o)=>s+(o.alloys||0),0);
+}
+function cartAlloy(){ return PRODUCTS.reduce((s,p)=>s + (S.cart[p.key]||0)*p.alloy, 0) }
+function cartTotal(){ return PRODUCTS.reduce((s,p)=>s + (S.cart[p.key]||0)*p.price, 0) }
+function cartCount(){ return Object.values(S.cart).reduce((a,b)=>a+b,0) }
+
+/* ================= RENDER ================= */
+let rq = 0;
+function scheduleRender(){ if (rq) return; rq = requestAnimationFrame(()=>{ rq = 0; render(); }); }
+function render(){
+  // keep typed values + focus across re-renders
+  const keep = {}; app.querySelectorAll("input[id],select[id]").forEach(el => keep[el.id] = el.value);
+  const fid = document.activeElement && document.activeElement.id;
+  let selS=null, selE=null; try{ selS=document.activeElement.selectionStart; selE=document.activeElement.selectionEnd }catch(e){}
+
+  const u = me();
+  document.body.classList.toggle("dash", !!u && S.ready);
+  if (!S.ready) app.innerHTML = viewLoading();
+  else if (!hasAdmin()) app.innerHTML = viewSetup();
+  else if (!u) app.innerHTML = viewLogin();
+  else if (u.role === "admin") app.innerHTML = viewAdmin(u);
+  else app.innerHTML = viewClient(u);
+
+  for (const id in keep){ const el = document.getElementById(id); if (el && el.type !== "password" || (el && keep[id])) el.value = keep[id]; }
+  if (fid){ const el = document.getElementById(fid); if (el){ el.focus(); try{ if(selS!=null) el.setSelectionRange(selS,selE) }catch(e){} } }
+}
+
+const EMBLEM = `<svg viewBox="0 0 100 100" fill="none" stroke="#00ff7f" stroke-width="2.2">
+  <circle cx="50" cy="50" r="44" stroke-dasharray="4 5" opacity=".6"><animateTransform attributeName="transform" type="rotate" from="0 50 50" to="360 50 50" dur="22s" repeatCount="indefinite"/></circle>
+  <circle cx="50" cy="50" r="34" opacity=".9"/>
+  <path d="M50 26 L68 36 L68 56 Q68 70 50 78 Q32 70 32 56 L32 36 Z" fill="rgba(0,255,127,.08)"/>
+  <rect x="43" y="48" width="14" height="12" fill="#00ff7f" stroke="none"/>
+  <path d="M45 48 v-5 a5 5 0 0 1 10 0 v5"/>
+</svg>`;
+
+function viewLoading(){
+  return `<div class="center"><div class="term"><div class="emblem">${EMBLEM}</div>
+    <div class="glitch" data-text="CONNEXION">CONNEXION</div>
+    <div class="load">&gt; établissement du tunnel chiffré…<br>&gt; synchronisation des données…<span class="cursor"></span></div>
+    ${S.loadErr ? `<div class="err" style="margin-top:12px">${esc(S.loadErr)}</div>` : ""}
+  </div></div>`;
+}
+
+function viewSetup(){
+  if (!S.isOwner){
+    return `<div class="center"><div class="term"><div class="emblem">${EMBLEM}</div>
+      <div class="glitch" data-text="HORS LIGNE">HORS LIGNE</div>
+      <div class="sub">Le terminal n'est pas encore configuré par son administrateur.</div></div></div>`;
+  }
+  return `<div class="center"><form class="term" id="setup-form" autocomplete="off"><div class="emblem">${EMBLEM}</div>
+    <div class="glitch" data-text="INITIALISATION">INITIALISATION</div>
+    <div class="sub">Première connexion : crée le compte administrateur principal.</div>
+    <div class="field"><label>Nom d'utilisateur admin</label><input class="inp" id="su-user" maxlength="40" placeholder="ex : boss" required></div>
+    <div class="field"><label>Mot de passe</label><input class="inp" id="su-pass" type="password" minlength="4" required></div>
+    <div class="field"><label>Confirmer</label><input class="inp" id="su-pass2" type="password" minlength="4" required></div>
+    <div class="err" id="su-err"></div>
+    <button class="btn full" type="submit">Créer le compte admin</button>
+    <div class="note">Ensuite, depuis l'onglet <b>Comptes</b>, tu créeras les identifiants de tes clients et des autres admins.</div>
+  </form></div>`;
+}
+
+function viewLogin(){
+  return `<div class="center"><form class="term" id="login-form" autocomplete="off"><div class="emblem">${EMBLEM}</div>
+    <div class="glitch" data-text="ACCÈS RESTREINT">ACCÈS RESTREINT</div>
+    <div class="sub" id="typed">&gt; identification requise<span class="cursor"></span></div>
+    <div class="field"><label>Username</label><input class="inp" id="li-user" maxlength="40" placeholder="identifiant" autocomplete="off" required></div>
+    <div class="field"><label>Mot de passe</label><input class="inp" id="li-pass" type="password" placeholder="••••••••" required></div>
+    <div class="err" id="li-err"></div>
+    <button class="btn full" type="submit">Connexion</button>
+    ${S.mode==="local" ? `<div class="note">Mode démo : les données restent dans ce navigateur uniquement.</div>` : ""}
+  </form></div>`;
+}
+
+function topbar(u, tabs){
+  return `<div class="top">
+    <div class="brand">${EMBLEM}<span>TERMINAL//VDA</span></div>
+    <div class="who"><span class="role ${u.role}">${u.role==="admin"?"ADMIN":"CLIENT"}</span><span>Connecté : <b>${esc(u.name)}</b></span>
+      <button class="btn sm ghost" data-act="logout">Déconnexion</button></div>
+  </div>
+  <div class="tabs">${tabs}</div>`;
+}
+function tabBtn(group, key, label, count, alert){
+  const on = (group==="c"?S.ctab:S.atab) === key;
+  const c = count === undefined ? "" : `<span class="cnt ${count? (alert?"alert":"") : "zero"}">${count}</span>`;
+  return `<button class="tab ${on?"on":""}" data-act="tab" data-g="${group}" data-k="${key}">${label}${c}</button>`;
+}
+
+/* ---------- CLIENT ---------- */
+function viewClient(u){
+  const myMsgs = S.messages.filter(m => m.to === u.id).sort((a,b)=>b.createdAt-a.createdAt);
+  const unread = myMsgs.filter(m => !m.read).length;
+  const myOrders = S.orders.filter(o => o.client === u.id).sort((a,b)=>b.createdAt-a.createdAt);
+  const active = myOrders.filter(o => o.status==="attente"||o.status==="preparation").length;
+  let body = "";
+  if (S.ctab === "commande") body = clientShop(u);
+  else if (S.ctab === "commandes") body = clientOrders(myOrders);
+  else body = clientMessages(myMsgs);
+  return topbar(u,
+      tabBtn("c","commande","Commande")
+    + tabBtn("c","commandes","Mes commandes", active)
+    + tabBtn("c","messages","Messages", unread, true))
+    + `<div class="wrap">${body}</div>`;
+}
+
+function clientShop(u){
+  const used = usedThisWeek(u.id), inCart = cartAlloy(), proj = used + inCart, over = proj > MAX_ALLOY;
+  const left = Math.max(0, MAX_ALLOY - used);
+  const pct = n => Math.min(100, n / MAX_ALLOY * 100);
+  const prods = PRODUCTS.map(p => {
+    const q = S.cart[p.key] || 0;
+    return `<div class="prod ${q?"in":""}" data-act="add" data-k="${p.key}">
+      ${q?`<span class="badge-in">× ${q}</span>`:""}
+      <div class="pcode">${p.code}</div>
+      <div class="pname">${esc(p.name)}</div>
+      <div class="pdesc">${p.alloy} alliage${p.alloy>1?"s":""} + ${money(p.price)} <span style="color:var(--mut)">/ unité</span></div>
+      <div class="pips">${'<span class="pip"></span>'.repeat(p.alloy)}</div>
+      <div class="pfoot"><span class="price">${money(p.price)}</span>
+        ${q ? `<div class="qty" data-stop="1"><button data-act="dec" data-k="${p.key}">−</button><span>${q}</span><button data-act="inc" data-k="${p.key}">+</button></div>`
+            : `<button class="btn sm" data-act="add" data-k="${p.key}">+ Panier</button>`}
+      </div></div>`;
+  }).join("");
+  const lines = PRODUCTS.filter(p => S.cart[p.key]).map(p => `<div class="cartline">
+      <div class="n">${esc(p.name)} <span class="m">× ${S.cart[p.key]}</span><div class="m">${S.cart[p.key]*p.alloy} alliage(s) · ${money(S.cart[p.key]*p.price)}</div></div>
+      <div class="qty"><button data-act="dec" data-k="${p.key}">−</button><span>${S.cart[p.key]}</span><button data-act="inc" data-k="${p.key}">+</button></div>
+      <button class="x" data-act="rm" data-k="${p.key}" title="Retirer">✕</button></div>`).join("");
+  return `<h1 class="h1">COMMANDE</h1>
+    <p class="lead">&gt; clique sur un article pour l'ajouter au panier · quota de ${MAX_ALLOY} alliages par semaine</p>
+    <div class="panel quota">
+      <div class="ptitle"><span>Quota hebdomadaire</span><span>${weekKey()}</span></div>
+      <div class="qbar ${over?"over":""}"><div class="used" style="width:${pct(used)}%"></div><div class="cart" style="width:${Math.max(0,Math.min(pct(inCart),100-pct(used)))}%"></div><div class="ticks"></div></div>
+      <div class="qtext"><span>Déjà commandé : <b>${used}</b> · Panier : <b>${inCart}</b> · Total : <b class="${over?"bad":""}">${proj} / ${MAX_ALLOY}</b></span>
+      <span>Restant : <b>${left}</b> alliage(s) · reset ${esc(nextMonday())}</span></div>
+    </div>
+    <div class="shop">
+      <div class="grid">${prods}</div>
+      <aside class="panel">
+        <div class="ptitle"><span>Panier</span><span>${cartCount()} article(s)</span></div>
+        ${lines || `<div class="empty">&gt; panier vide</div>`}
+        <div class="tot"><span>Alliages</span><span>${inCart}</span></div>
+        <div class="tot big"><span>Total</span><span>${money(cartTotal())}</span></div>
+        ${over ? `<div class="warn">⚠ QUOTA DÉPASSÉ — ${proj}/${MAX_ALLOY} alliages cette semaine.<br>Impossible de finaliser : retire des articles (il te reste ${left} alliage(s)).</div>` : ""}
+        <button class="btn full" style="margin-top:14px" data-act="finalize" ${(!inCart||over)?"disabled":""}>Finaliser la commande</button>
+        ${cartCount()?`<button class="btn full ghost sm" style="margin-top:8px" data-act="clear">Vider le panier</button>`:""}
+      </aside>
+    </div>`;
+}
+
+function itemsHtml(o){
+  return (o.items||[]).map(i => `<div class="citem"><span>${esc(i.name)} × ${i.qty}</span><span>${i.qty*i.alloy} all. · ${money(i.qty*i.price)}</span></div>`).join("");
+}
+function clientOrders(list){
+  if (!list.length) return `<h1 class="h1">MES COMMANDES</h1><div class="empty">&gt; aucune commande pour le moment</div>`;
+  return `<h1 class="h1">MES COMMANDES</h1><p class="lead">&gt; suivi de tes coupons</p><div class="coupons">${list.map(o => `
+    <div class="coupon"><div class="head"><div><div class="ccode">${esc(o.id)}</div><div class="cname">Client : <b>${esc(o.clientName)}</b></div><div class="cdate">${fmt(o.createdAt)}</div></div>
+      <span class="status st-${o.status}">${STATUS[o.status]||o.status}</span></div>
+      <div class="body">${itemsHtml(o)}<div class="csum"><span>${o.alloys} alliage(s)</span><b>${money(o.total)}</b></div>
+      <div class="meta">${o.acceptedBy?`Pris en charge par <b>${esc(o.acceptedBy)}</b><br>`:""}${o.status==="envoye"?`Terminée le <b>${fmt(o.finishedAt)}</b>`:""}${o.status==="refuse"?`Refusée par <b>${esc(o.refusedBy||"admin")}</b>`:""}</div></div></div>`).join("")}</div>`;
+}
+function clientMessages(list){
+  return `<h1 class="h1">MESSAGES</h1><p class="lead">&gt; notifications de l'administration</p>
+    ${list.length ? list.map(m => `<div class="msg ${m.read?"":"unread"} ${m.kind==="refuse"?"refuse":""}">
+      <div class="mt"><span>COUPON ${esc(m.coupon)} · ${fmt(m.createdAt)}</span>${m.read?"":`<span class="new">NOUVEAU</span>`}</div>
+      <div class="mb">${esc(m.text)}</div></div>`).join("") : `<div class="empty">&gt; aucun message</div>`}`;
+}
+
+/* ---------- ADMIN ---------- */
+function viewAdmin(u){
+  const by = s => S.orders.filter(o => o.status === s);
+  const att = by("attente"), prep = by("preparation"), env = by("envoye");
+  let body = "";
+  if (S.atab === "attente") body = adminList("EN ATTENTE", "&gt; nouveaux coupons à accepter", att.sort((a,b)=>a.createdAt-b.createdAt));
+  else if (S.atab === "preparation") body = adminList("PRÉPARATION", "&gt; commandes acceptées en cours de préparation", prep.sort((a,b)=>a.acceptedAt-b.acceptedAt));
+  else if (S.atab === "envoye") body = adminList("ENVOYÉ", "&gt; commandes terminées (le client a été notifié)", env.concat(by("refuse")).sort((a,b)=>(b.finishedAt||b.refusedAt||0)-(a.finishedAt||a.refusedAt||0)));
+  else body = adminAccounts(u);
+  return topbar(u,
+      tabBtn("a","attente","En attente", att.length, true)
+    + tabBtn("a","preparation","Préparation", prep.length)
+    + tabBtn("a","envoye","Envoyé", env.length)
+    + tabBtn("a","comptes","Comptes", Object.keys(S.accounts).length))
+    + `<div class="wrap">${S.mode==="local"?`<div class="banner">MODE DÉMO — base locale à ce navigateur. Les clients ne verront pas ces données tant que le site n'est pas ouvert depuis claude.ai.</div>`:""}${body}</div>`;
+}
+function adminList(title, lead, list){
+  return `<h1 class="h1">${title}</h1><p class="lead">${lead}</p>
+   ${list.length ? `<div class="coupons">${list.map(couponAdmin).join("")}</div>` : `<div class="empty">&gt; rien ici pour le moment</div>`}`;
+}
+function couponAdmin(o){
+  let acts = "", meta = "";
+  if (o.status === "attente"){
+    acts = `<button class="btn" data-act="accept" data-id="${esc(o.id)}">Accepter</button><button class="btn red sm" data-act="refuse" data-id="${esc(o.id)}">Refuser</button>`;
+  } else if (o.status === "preparation"){
+    meta = `Accepté par <b>${esc(o.acceptedBy)}</b> · ${fmt(o.acceptedAt)}`;
+    acts = `<button class="btn amb" data-act="finish" data-id="${esc(o.id)}">Finaliser</button>`;
+  } else if (o.status === "envoye"){
+    meta = `Accepté par <b>${esc(o.acceptedBy)}</b> · ${fmt(o.acceptedAt)}<br>Finalisé par <b>${esc(o.finishedBy)}</b> · ${fmt(o.finishedAt)}<br>✓ Message envoyé au client`;
+    acts = `<button class="btn ghost sm" data-act="delorder" data-id="${esc(o.id)}">Archiver (supprimer)</button>`;
+  } else if (o.status === "refuse"){
+    meta = `Refusé par <b>${esc(o.refusedBy)}</b> · ${fmt(o.refusedAt)}`;
+    acts = `<button class="btn ghost sm" data-act="delorder" data-id="${esc(o.id)}">Supprimer</button>`;
+  }
+  return `<div class="coupon"><div class="head"><div><div class="ccode">${esc(o.id)}</div><div class="cname">Client : <b>${esc(o.clientName)}</b></div><div class="cdate">Reçu ${fmt(o.createdAt)}</div></div>
+    <span class="status st-${o.status}">${STATUS[o.status]||o.status}</span></div>
+    <div class="body">${itemsHtml(o)}<div class="csum"><span>${o.alloys} alliage(s)</span><b>${money(o.total)}</b></div>${meta?`<div class="meta">${meta}</div>`:""}</div>
+    <div class="acts">${acts}</div></div>`;
+}
+function adminAccounts(u){
+  const rows = Object.values(S.accounts).sort((a,b)=> (a.role===b.role? a.name.localeCompare(b.name) : a.role==="admin"?-1:1)).map(a => `<tr>
+    <td><b style="color:var(--txt)">${esc(a.name)}</b>${a.id===u.id?' <span style="color:var(--mut)">(toi)</span>':""}</td>
+    <td><span class="role ${a.role}">${a.role==="admin"?"ADMIN":"CLIENT"}</span></td>
+    <td>${a.role==="client"?`${usedThisWeek(a.id)} / ${MAX_ALLOY}`:"—"}</td>
+    <td style="color:var(--mut)">${fmt(a.createdAt)}</td>
+    <td style="text-align:right;white-space:nowrap"><button class="btn sm ghost" data-act="resetpw" data-id="${esc(a.id)}">Mot de passe</button>${a.id!==u.id?`<button class="btn sm red" data-act="delacc" data-id="${esc(a.id)}">Suppr.</button>`:""}</td></tr>`).join("");
+  return `<h1 class="h1">COMPTES</h1><p class="lead">&gt; crée les identifiants à donner à tes clients et admins</p>
+  <div class="acc-grid">
+    <form class="panel" id="acc-form" autocomplete="off">
+      <div class="ptitle"><span>Nouveau compte</span></div>
+      <div class="field"><label>Username</label><input class="inp" id="na-user" maxlength="40" required></div>
+      <div class="field"><label>Mot de passe</label><div class="row2"><input class="inp" id="na-pass" required minlength="4"><button type="button" class="btn sm ghost" data-act="genpw">Générer</button></div></div>
+      <div class="field"><label>Rôle</label><select class="inp" id="na-role"><option value="client">Client</option><option value="admin">Admin</option></select></div>
+      <div class="err" id="na-err"></div>
+      <button class="btn full" type="submit">Créer le compte</button>
+      <div class="note">Note bien le mot de passe avant de valider : il est chiffré et ne pourra plus être affiché ensuite (tu pourras seulement le réinitialiser).</div>
+    </form>
+    <div class="panel" style="overflow-x:auto"><div class="ptitle"><span>Comptes existants</span><span>${Object.keys(S.accounts).length}</span></div>
+      <table><thead><tr><th>Username</th><th>Rôle</th><th>Quota sem.</th><th>Créé</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+  </div>`;
+}
+
+/* ================= MODAL ================= */
+function modal(html){
+  closeModal();
+  const bg = document.createElement("div"); bg.className = "modal-bg"; bg.id = "modal";
+  bg.innerHTML = `<div class="modal">${html}</div>`;
+  bg.addEventListener("click", e => { if (e.target === bg || e.target.closest("[data-close]")) closeModal(); });
+  document.body.appendChild(bg); return bg;
+}
+function closeModal(){ const m = document.getElementById("modal"); if (m) m.remove(); }
+function confirmBox(title, text, okLabel, onOk, red){
+  const m = modal(`<h3>${esc(title)}</h3><p>${text}</p><div class="acts"><button class="btn ghost sm" data-close>Annuler</button><button class="btn sm ${red?"red":""}" id="m-ok">${esc(okLabel)}</button></div>`);
+  m.querySelector("#m-ok").onclick = async () => { m.querySelector("#m-ok").disabled = true; await onOk(); closeModal(); };
+}
+
+/* ================= ACTIONS ================= */
+let busy = false;
+async function doFinalize(){
+  const u = me(); if (!u || busy) return;
+  const inCart = cartAlloy(); const used = usedThisWeek(u.id);
+  if (!inCart) return;
+  if (used + inCart > MAX_ALLOY){ toast("Quota dépassé : impossible de finaliser.", true); return; }
+  busy = true;
+  const id = genCoupon();
+  const items = PRODUCTS.filter(p => S.cart[p.key]).map(p => ({ key:p.key, name:p.name, qty:S.cart[p.key], alloy:p.alloy, price:p.price }));
+  const order = { client:u.id, clientName:u.name, items, alloys:inCart, total:cartTotal(), status:"attente", week:weekKey(), createdAt:Date.now() };
+  const ok = await write(() => store.set("orders", id, order));
+  busy = false;
+  if (!ok) return;
+  S.cart = {}; render();
+  modal(`<h3>COMMANDE ENVOYÉE</h3><p>Ton coupon a été transmis aux admins. Il est maintenant <b style="color:var(--amber)">en attente</b> de validation.</p>
+    <div class="bigcoupon"><div class="c">${esc(id)}</div><div class="n">${esc(u.name)}</div><div style="color:var(--mut);font-size:12px;margin-top:6px">${inCart} alliage(s) · ${money(order.total)}</div></div>
+    <div class="acts"><button class="btn sm" data-close>OK</button></div>`);
+}
+async function setStatus(id, patch, msg, okMsg){
+  const o = S.orders.find(x => x.id === id); if (!o) return;
+  const ok = await write(() => store.update("orders", id, patch), okMsg);
+  if (ok && msg) await write(() => store.set("messages", id, msg));
+}
+async function markRead(){
+  const u = me(); if (!u) return;
+  const unread = S.messages.filter(m => m.to === u.id && !m.read);
+  for (const m of unread){ try{ await store.update("messages", m.id, { read:true }); }catch(e){} }
+}
+
+app.addEventListener("click", async e => {
+  const el = e.target.closest("[data-act]"); if (!el) return;
+  const act = el.dataset.act, k = el.dataset.k, id = el.dataset.id;
+  const u = me();
+  if (act !== "add" || !e.target.closest("[data-stop]")) e.stopPropagation();
+  switch (act){
+    case "logout": ss("vda_session", null); S.session = null; S.cart = {}; render(); break;
+    case "tab":
+      if (el.dataset.g === "c"){ S.ctab = k; render(); if (k === "messages") markRead(); }
+      else { S.atab = k; render(); }
+      break;
+    case "add": case "inc":
+      if (e.target.closest(".qty") && act === "add") return;
+      S.cart[k] = (S.cart[k]||0) + 1; render();
+      if (usedThisWeek(u.id) + cartAlloy() > MAX_ALLOY) toast("Attention : quota de "+MAX_ALLOY+" alliages dépassé", true);
+      break;
+    case "dec": S.cart[k] = (S.cart[k]||0) - 1; if (S.cart[k] <= 0) delete S.cart[k]; render(); break;
+    case "rm": delete S.cart[k]; render(); break;
+    case "clear": S.cart = {}; render(); break;
+    case "finalize": doFinalize(); break;
+    case "accept": {
+      const o = S.orders.find(x=>x.id===id);
+      if (!o || o.status !== "attente"){ toast("Commande déjà prise en charge.", true); break; }
+      await setStatus(id, { status:"preparation", acceptedBy:u.name, acceptedById:u.id, acceptedAt:Date.now() }, null, `${id} → préparation`);
+      break; }
+    case "refuse": {
+      const o = S.orders.find(x=>x.id===id); if (!o) break;
+      confirmBox("Refuser la commande", `Refuser le coupon <b>${esc(id)}</b> de <b>${esc(o.clientName)}</b> ? Ses alliages lui seront rendus pour la semaine.`, "Refuser", () =>
+        setStatus(id, { status:"refuse", refusedBy:u.name, refusedAt:Date.now() },
+          { to:o.client, toName:o.clientName, coupon:id, kind:"refuse", read:false, createdAt:Date.now(),
+            text:`Ta commande ${id} a été refusée par ${u.name}. Tes alliages ont été recrédités pour cette semaine.` }, "Commande refusée"), true);
+      break; }
+    case "finish": {
+      const o = S.orders.find(x=>x.id===id); if (!o || o.status !== "preparation") break;
+      confirmBox("Finaliser la commande", `Marquer <b>${esc(id)}</b> (${esc(o.clientName)}) comme terminée ? Le coupon passera dans <b>Envoyé</b> et le client recevra un message.`, "Finaliser", () =>
+        setStatus(id, { status:"envoye", finishedBy:u.name, finishedAt:Date.now() },
+          { to:o.client, toName:o.clientName, coupon:id, kind:"done", read:false, createdAt:Date.now(),
+            text:`✅ Ta commande ${id} est terminée ! Préparée par ${o.acceptedBy||u.name}, finalisée par ${u.name}. ${o.alloys} alliage(s) · ${money(o.total)}.` }, `${id} → envoyé · client notifié`));
+      break; }
+    case "delorder":
+      confirmBox("Supprimer le coupon", `Supprimer définitivement <b>${esc(id)}</b> ? (Les alliages déjà consommés cette semaine seront recrédités au client.)`, "Supprimer",
+        async () => { await write(() => store.del("orders", id), "Coupon supprimé"); }, true);
+      break;
+    case "genpw": { const p = document.getElementById("na-pass"); if (p){ p.value = genPass(); p.focus(); } break; }
+    case "delacc": {
+      const a = S.accounts[id]; if (!a || id === u.id) break;
+      confirmBox("Supprimer le compte", `Supprimer le compte <b>${esc(a.name)}</b> ? Il ne pourra plus se connecter.`, "Supprimer",
+        async () => { await write(() => store.del("accounts", id), "Compte supprimé"); }, true);
+      break; }
+    case "resetpw": {
+      const a = S.accounts[id]; if (!a) break;
+      const m = modal(`<h3>NOUVEAU MOT DE PASSE</h3><p>Compte : <b>${esc(a.name)}</b></p>
+        <div class="row2"><input class="inp" id="rp-pass" value="${genPass()}"><button class="btn sm ghost" id="rp-gen">Générer</button></div>
+        <div class="err" id="rp-err"></div>
+        <div class="acts"><button class="btn ghost sm" data-close>Annuler</button><button class="btn sm" id="rp-ok">Enregistrer</button></div>`);
+      m.querySelector("#rp-gen").onclick = () => m.querySelector("#rp-pass").value = genPass();
+      m.querySelector("#rp-ok").onclick = async () => {
+        const pw = m.querySelector("#rp-pass").value;
+        if (pw.length < 4){ m.querySelector("#rp-err").textContent = "4 caractères minimum."; return; }
+        const ok = await write(async () => store.update("accounts", id, { pass: await hashPw(pw, id) }), "Mot de passe mis à jour");
+        if (ok) closeModal();
+      };
+      break; }
+  }
+});
+
+app.addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.id === "login-form"){
+    const name = document.getElementById("li-user").value.trim(), pw = document.getElementById("li-pass").value;
+    const id = uid(name), acc = S.accounts[id], err = document.getElementById("li-err");
+    const ok = acc && acc.pass === await hashPw(pw, id);
+    if (!ok){ err.textContent = "> ACCÈS REFUSÉ — identifiants invalides"; f.classList.remove("shake"); void f.offsetWidth; f.classList.add("shake"); document.getElementById("li-pass").value=""; return; }
+    granted(() => { S.session = id; ss("vda_session", id); S.ctab = "commande"; S.atab = "attente"; render(); });
+  }
+  else if (f.id === "setup-form"){
+    const name = document.getElementById("su-user").value.trim(), p1 = document.getElementById("su-pass").value, p2 = document.getElementById("su-pass2").value;
+    const err = document.getElementById("su-err"), id = uid(name);
+    if (!id){ err.textContent = "Nom invalide."; return; }
+    if (p1.length < 4){ err.textContent = "Mot de passe : 4 caractères minimum."; return; }
+    if (p1 !== p2){ err.textContent = "Les mots de passe ne correspondent pas."; return; }
+    const ok = await write(async () => store.set("accounts", id, { name, role:"admin", pass: await hashPw(p1,id), createdAt:Date.now() }));
+    if (ok) granted(() => { S.session = id; ss("vda_session", id); S.atab = "comptes"; render(); });
+  }
+  else if (f.id === "acc-form"){
+    const name = document.getElementById("na-user").value.trim(), pw = document.getElementById("na-pass").value, role = document.getElementById("na-role").value;
+    const err = document.getElementById("na-err"), id = uid(name);
+    if (!id){ err.textContent = "Nom invalide."; return; }
+    if (S.accounts[id]){ err.textContent = "Ce username existe déjà."; return; }
+    if (pw.length < 4){ err.textContent = "Mot de passe : 4 caractères minimum."; return; }
+    const ok = await write(async () => store.set("accounts", id, { name, role, pass: await hashPw(pw,id), createdAt:Date.now() }), `Compte ${name} créé`);
+    if (ok){
+      document.getElementById("na-user").value = ""; document.getElementById("na-pass").value = "";
+      modal(`<h3>COMPTE CRÉÉ</h3><p>Identifiants à transmettre :</p>
+        <div class="bigcoupon" style="text-align:left"><div>Username : <b style="color:var(--g)">${esc(name)}</b></div><div>Mot de passe : <b style="color:var(--g)">${esc(pw)}</b></div><div style="color:var(--mut);font-size:12px;margin-top:6px">Rôle : ${role==="admin"?"Admin":"Client"}</div></div>
+        <div class="acts"><button class="btn ghost sm" id="cp">Copier</button><button class="btn sm" data-close>OK</button></div>`)
+        .querySelector("#cp").onclick = async ev => { try{ await navigator.clipboard.writeText(`Username : ${name}\nMot de passe : ${pw}`); ev.target.textContent = "Copié ✓"; }catch(_){ ev.target.textContent = "Copie impossible"; } };
+    }
+  }
+});
+
+function granted(then){
+  const g = document.createElement("div"); g.className = "granted"; g.textContent = "ACCÈS AUTORISÉ";
+  document.body.appendChild(g); setTimeout(then, 450); setTimeout(()=>g.remove(), 950);
+}
+
+/* ================= RAIN ================= */
+function startRain(){
+  const c = document.getElementById("rain"), x = c.getContext("2d");
+  const chars = "01アカサタナハマヤラワ#$%&*<>/\\{}[]ABCDEF0123456789ΞΨΩ∆";
+  let w, h, cols, drops, fs = 16, last = 0;
+  function size(){ w = c.width = innerWidth; h = c.height = innerHeight; cols = Math.ceil(w / fs); drops = Array.from({length:cols}, () => Math.random() * -h / fs); }
+  size(); addEventListener("resize", size);
+  function frame(t){
+    requestAnimationFrame(frame);
+    if (t - last < 50) return; last = t;
+    x.fillStyle = "rgba(2,6,4,0.12)"; x.fillRect(0,0,w,h);
+    x.font = fs + "px 'Share Tech Mono', monospace";
+    for (let i = 0; i < cols; i++){
+      const ch = chars[(Math.random()*chars.length)|0], y = drops[i] * fs;
+      x.fillStyle = Math.random() > .975 ? "#e8fff2" : (i % 7 === 0 ? "#00a352" : "#00ff7f");
+      x.globalAlpha = .55 + Math.random()*.45;
+      x.fillText(ch, i * fs, y);
+      if (y > h && Math.random() > .975) drops[i] = 0;
+      drops[i] += .6 + (i % 3) * .25;
+    }
+    x.globalAlpha = 1;
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ================= INIT ================= */
+async function init(){
+  startRain(); render();
+  let db = null, user = null;
+  if (FIREBASE_CONFIG.apiKey && window.firebase){
+    store = fbStore(); S.mode = "firebase"; S.isOwner = true;
+  } else try{
+    if (window.claude && typeof window.claude.use === "function"){
+      [db, user] = await Promise.all([ window.claude.use("db").catch(()=>null), window.claude.use("user").catch(()=>null) ]);
+    }
+  }catch(e){}
+  if (S.mode === "firebase"){}
+  else if (db){
+    store = dbStore(db); S.mode = "db";
+    try{ S.isOwner = user ? !!(await user.isOwner()) : false; }catch(e){ S.isOwner = false; }
+  } else {
+    store = localStore(); S.mode = "local"; S.isOwner = true;
+  }
+  const got = {};
+  const timer = setTimeout(() => { if (!S.ready){ S.loadErr = "Le serveur ne répond pas encore… réessaie dans un instant."; render(); } }, 10000);
+  const onErr = e => { clearTimeout(timer); S.loadErr = "Connexion aux données perdue. Recharge la page."; console.error(e); render(); };
+  const handler = c => rows => {
+    if (c === "accounts"){ S.accounts = {}; rows.forEach(r => S.accounts[r.id] = r); }
+    else S[c] = rows;
+    got[c] = true;
+    if (!S.ready && got.accounts && got.orders && got.messages){
+      S.ready = true; clearTimeout(timer);
+      const saved = ss("vda_session"); if (saved && S.accounts[saved]) S.session = saved;
+    }
+    if (S.session && !S.accounts[S.session] && S.ready){ S.session = null; ss("vda_session", null); }
+    scheduleRender();
+  };
+  ["accounts","orders","messages"].forEach(c => store.sub(c, handler(c), onErr));
+}
+init();
+</script>
+</body>
+</html>
